@@ -67,16 +67,16 @@ Macでは、先に `sudo safaridriver --enable` を1回実行します。
 | `multiple.spec.js` | 複数のシート、1ページに複数の表 |
 | `touch.spec.js` | タップと長押し |
 | `pages.spec.js` | `sample.html` と `manual.html` が動くか |
-| `known-issues.spec.js` | まだ直していない不具合 |
+| `regression.spec.js` | 前にあった不具合が、また起きていないか |
 
 テスト名に `@pc` と付いたものはPCだけ、`@phone` と付いたものはスマートフォンだけで動きます。
 
 iPhoneシミュレータとAndroidエミュレータのテストは、動きの遅れで操作を取りこぼすことがあるので、失敗すると2回までやり直します。やり直して合格したものは、結果に `flaky` と出ます。
 
-### known-issues.spec.js について
+### 新しい不具合を見つけたとき
 
-「正しくはこう動くはず」を書いてあり、今は失敗するのが期待どおりなので、結果は合格と数えます。
-不具合を直すと `Expected to fail, but passed` と出て赤くなります。そのときは `test.fail(` を `test(` に変えてください。
+`regression.spec.js` に、「正しくはこう動くはず」というテストを `test.fail(` で書いておくと、直すまでは失敗しても合格と数えます。
+不具合を直すと `Expected to fail, but passed` と出て赤くなるので、`test.fail(` を `test(` に変えてください。
 
 ## 日本語入力をどこまで確かめているか
 

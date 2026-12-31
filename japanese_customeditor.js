@@ -1,7 +1,6 @@
 var japaneseCustomEditor = (() => {
 	var jce = {};
 	var isEmpty = false;
-	var lastSelectedCell = [];
 
 	// オプションの既定値
 	var defaultOptions = {
@@ -27,15 +26,60 @@ var japaneseCustomEditor = (() => {
 
 		var options = {...defaultOptions, ...optVal};
 
+		// エディタを表示しているワークシート
+		var sheet = null;
+		// 最後に選択していたセル（hideSelectionがfalseのとき選択を戻すために使う）
+		var lastSelectedCell = null;
+		// trueの間はresetSelectionで選択を消さない
+		var keepSelection = false;
+		// 編集を始めたときの値と、そのときのエディタの中身
+		var opened = null;
+
+		// このプラグインのエディタで編集中かどうか
+		function isEditing() {
+			return !!(sheet && sheet.edition && sheet.options.columns[sheet.edition[2]]?.type === customeditor);
+		}
+
+		// 編集を終えて値を保存する
+		function saveEditor() {
+			if (isEditing()) {
+				sheet.closeEditor(sheet.edition[0], true);
+			}
+		}
+
+		// エディタに入力されている文字列を取得する
+		function getEditorText() {
+			// 空白は表示のために&nbsp;に変えているので元に戻す
+			// ブラウザやopenEditorで追加したdivにより末尾に余計な改行が付くことがあるので削除する
+			return editor.innerText.replaceAll('\u00a0', ' ').replace(/\n+$/, '');
+		}
+
+		// エディタの末尾にキャレットを移動する
+		function moveCaretToEnd() {
+			const last = editor.lastChild;
+			if (last && last.nodeType === Node.TEXT_NODE) {
+				document.getSelection()?.setPosition(last, last.length);
+			} else {
+				document.getSelection()?.setPosition(editor, editor.childNodes.length);
+			}
+		}
+
+		// エディタにフォーカスを当てる。ほかの表や表の外を操作しているときは何もしない
+		function focusEditor() {
+			if (sheet && jexcel.current === sheet) {
+				editor.focus();
+			}
+		}
+
 		// 実際のカスタムエディタを定義
 		var customeditor = {
 			closeEditor : function(cell, save) {
-				// openEditorで空のセルの場合divを追加しているので余計な改行が付くことがあるので削除する
-				if (editor.innerHTML.includes('<br>')) {
-					const indexOfBr = editor.innerHTML.indexOf('<br>');
-					editor.innerHTML = editor.innerHTML.substring(0, indexOfBr).replace(' ', '&nbsp;');
+				let value = cell.innerText;
+				if (save) {
+					// 何も変更していない場合は元の値をそのまま返す
+					value = opened && opened.html === editor.innerHTML ? opened.value : getEditorText();
 				}
-				let value = save ? editor.innerText : cell.innerText;
+				opened = null;
 				cell.style.color = '';
 				cell.style.caretColor = 'transparent';
 				editor.innerText = '';
@@ -43,6 +87,7 @@ var japaneseCustomEditor = (() => {
 				return value;
 			},
 			openEditor : function(cell, text, x, y, obj, column) {
+				sheet = obj;
 				if (cell == editor) {
 					// touchイベントではeditorが渡されるのでcellに変換する
 					let x = editor.getAttribute('data-x');
@@ -55,14 +100,13 @@ var japaneseCustomEditor = (() => {
 				cell.appendChild(div);
 				cell.style.color = 'transparent';
 				if (!isEmpty) {
-					editor.innerText = text;
+					editor.innerText = text ?? '';
 					editor.innerHTML = editor.innerHTML.replaceAll(' ', '&nbsp;');
 					if (editor.innerText.length > 0) {
 						if (event !== undefined) {
 							// タッチ操作以外で何か入力されている場合はその末尾にキャレットを表示する
 							event.preventDefault();
-							let selection = document.getSelection();
-							selection?.setPosition(editor.childNodes[0], editor.innerText.length);
+							moveCaretToEnd();
 						}
 					} else {
 						// 空のセルの場合、vertical-align:centerを実現するためにdivを追加する
@@ -79,7 +123,9 @@ var japaneseCustomEditor = (() => {
 						let height = editor.children[0].clientHeight;
 						editor.innerHTML = `<div contenteditable="true" style="${style}height:${height}px;"></div>`;
 					}
+					opened = { value: text, html: editor.innerHTML };
 				} else {
+					opened = null;
 					isEmpty = false;
 				}
 				if (event == undefined) {
@@ -104,15 +150,15 @@ var japaneseCustomEditor = (() => {
 		editor.addEventListener('keydown', (e) => {
 			let x = editor.getAttribute('data-x');
 			let y = editor.getAttribute('data-y');
-			if (x == undefined || y == undefined) return;
+			if (!jexcel.current || x == undefined || y == undefined) return;
 			if (e.which == 27) {
 				// Escape
 			} else if (e.which == 13 || e.which == 9) {
 				// Enter
 				if (jexcel.current.edition) {
 					editor.blur();
-				} else if (editor.innerText != '') {
-					jexcel.current.setValue(jexcel.current.highlighted, editor.innerText);
+				} else if (getEditorText() != '') {
+					jexcel.current.setValue(jexcel.current.highlighted, getEditorText());
 				}
 				e.preventDefault();
 			}
@@ -123,26 +169,28 @@ var japaneseCustomEditor = (() => {
 				jexcel.current.updateSelectionFromCoords(x, y, x, y);
 			} if (e.which == 33 || e.which == 34) {
 				// PageUp, PageDown
-				// Jspreadsheet Container information
-				var contentRect = jexcel.current.content.getBoundingClientRect();
-				var h1 = contentRect.height;
-
-				// Direction Left or Up
-				var reference = jexcel.current.records[jexcel.current.selectedCell[3]][jexcel.current.selectedCell[2]];
-				var referenceRect = reference.getBoundingClientRect();
-				var h2 = referenceRect.height;
+				x = parseInt(x);
+				y = parseInt(y);
+				// 画面に見えている表の高さの分だけ移動する
+				const h1 = Math.min(jexcel.current.content.getBoundingClientRect().height, window.innerHeight);
+				const heightOf = (row) => jexcel.current.records[row][x].element.getBoundingClientRect().height;
+				let h2 = heightOf(y);
 				if (e.which == 33) {
 					// Up
-					for (; h2 < (h1 - 30) && y > 0; y--) {
-						h2 += jexcel.current.records[y][jexcel.current.selectedCell[2]].getBoundingClientRect().height;
+					while (y > 0 && h2 < (h1 - 30)) {
+						y--;
+						h2 += heightOf(y);
 					}
 				} else {
 					// Down
-					for (; h2 < (h1 - 30) && y < jexcel.current.rows.length; y++) {
-						h2 += jexcel.current.records[y][jexcel.current.selectedCell[2]].getBoundingClientRect().height;
+					while (y < jexcel.current.rows.length - 1 && h2 < (h1 - 30)) {
+						y++;
+						h2 += heightOf(y);
 					}
 				}
 				jexcel.current.updateSelectionFromCoords(x, y, x, y);
+				scrollToCell(jexcel.current, x, y);
+				e.preventDefault();
 				return;
 			} else if (e.which == 8) {
 				// Backspace
@@ -214,17 +262,13 @@ var japaneseCustomEditor = (() => {
 		});
 
 		editor.addEventListener('dblclick', (e) => {
-			if (jexcel.current.edition) return;
+			if (!jexcel.current || jexcel.current.edition) return;
 			let x = editor.getAttribute('data-x');
 			let y = editor.getAttribute('data-y');
 			jexcel.current.openEditor(jexcel.current.records[y][x].element, false);
 		});
 		editor.addEventListener('blur', (e) => {
-			if (!jexcel.current || !jexcel.current.edition) return;
-			let x = editor.getAttribute('data-x');
-			let y = editor.getAttribute('data-y');
-			let cell = jexcel.current.getCellFromCoords(x, y);
-			jexcel.current.closeEditor(cell, true);
+			saveEditor();
 		});
 		function editorTouchEnd(e) {
 			if (jexcel.tmpElement == editor) {
@@ -238,75 +282,126 @@ var japaneseCustomEditor = (() => {
 		editor.addEventListener('touchend', editorTouchEnd);
 		editor.addEventListener('touchcancel', editorTouchEnd);
 
+		// 表の外やほかの表を操作し始めたときの処理
+		function onLeave(e) {
+			if (!editor.isConnected) {
+				// 表が破棄されている場合は監視をやめる
+				watchLeave(false);
+				return;
+			}
+			const container = e.target.closest?.('.jss_container');
+			if (container && container.jssWorksheet === sheet) return;
+			if (e.type == 'touchstart') {
+				// タッチ操作の場合、Jspreadsheetは編集中の値を保存せずに選択を解除するのでその前に保存する
+				editor.blur();
+				saveEditor();
+			}
+			if (!options.hideSelection) {
+				keepSelection = true;
+				setTimeout(() => {
+					keepSelection = false;
+				}, 0);
+			}
+		}
+
+		// 表の外の操作を監視する、または監視をやめる
+		function watchLeave(on) {
+			const method = on ? 'addEventListener' : 'removeEventListener';
+			document[method]('touchstart', onLeave, { capture: true, passive: true });
+			document[method]('mousedown', onLeave, true);
+		}
+
 		function updateEditorPosition() {
 			let x = editor.getAttribute('data-x');
 			let y = editor.getAttribute('data-y');
-			if (!x || !y) return;
-			let cornerCell = jexcel.current.headerContainer.children[0].getBoundingClientRect();
-			let contentRect = jexcel.current.content.getBoundingClientRect();
-			let cell = jexcel.current.getCellFromCoords(x, y)
+			if (!sheet || !x || !y || editor.style.display == 'none') return;
+			let cell = sheet.records[y]?.[x]?.element;
+			if (!cell) return;
+			let cornerCell = sheet.headerContainer.children[0].getBoundingClientRect();
+			let contentRect = sheet.content.getBoundingClientRect();
 			let info = cell.getBoundingClientRect();
 			editor.style.minWidth = (info.width) + 'px';
 			editor.style.minHeight = (info.height) + 'px';
-			const scrollTop = jexcel.current.content.scrollTop;
-			const scrollLeft = jexcel.current.content.scrollLeft;
+			const scrollTop = sheet.content.scrollTop;
+			const scrollLeft = sheet.content.scrollLeft;
 			editor.style.top = (info.top - contentRect.top + scrollTop) + 'px';
 			if (cornerCell.left >= 0) {
 				editor.style.left = (info.left - cornerCell.left + 1) + 'px';
 			} else {
 				editor.style.left = (info.left + scrollLeft - contentRect.left) + 'px';
 			}
-			editor.focus();
 		}
 
 		function onResizing(e) {
-			if (jexcel.current && jexcel.current.resizing) {
+			if (sheet && jexcel.current === sheet && sheet.resizing) {
 				updateEditorPosition();
+				focusEditor();
 			}
 		}
 
-		function setup() {
-			if (typeof jexcel === 'undefined') jexcel = jspreadsheet;
+		// セルが見えるところまでスクロールする
+		function scrollToCell(worksheet, x, y) {
+			const cell = worksheet.records[y][x].element;
+			cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+			// 固定表示の見出しに隠れている場合は、その分だけ戻す
+			const hidden = worksheet.headerContainer.getBoundingClientRect().bottom - cell.getBoundingClientRect().top;
+			if (y > 0 && hidden > 0) {
+				worksheet.content.scrollTop -= hidden;
+			}
+		}
 
-			const spreadsheet = jexcel.spreadsheet.slice(-1)[0];
-			spreadsheet.setConfig({
-				onselection: function(o,x,y,x2,y2,e) {
-					// 以前に選択していたセルの後処理
-					if (jexcel.current.edition) {
-						let currentx = editor.getAttribute('data-x');
-						let currenty = editor.getAttribute('data-y');
-						let cell = jexcel.current.getCellFromCoords(currentx, currenty);
-						jexcel.current.closeEditor(cell, true);
-					}
-					let cell = jexcel.current.getCellFromCoords(x, y);
-					if (!jexcel.current.options.columns[x].type || "object" != typeof jexcel.current.options.columns[x].type
-						|| jexcel.current.isReadOnly(x, y)) {
-						// カスタムエディタのセルではなければeditorは表示しない
-						editor.style.display = 'none';
-						return;
-					}
-					editor.setAttribute('data-x', x);
-					editor.setAttribute('data-y', y);
-					updateEditorPosition();
-					editor.style.display = 'block';
-					editor.innerHTML = '';
-					editor.style.background = options.activeCellBackColor;
-					editor.style.color = options.editFontColor;
-					editor.style.caretColor = 'transparent';
-					document.getSelection().collapse(editor);
-					setTimeout(() => {
-						editor.focus();
-					}, 1);
-				}
-			}, true);
+		// 選択されたセルの上にエディタを移動する
+		function moveEditor(worksheet, x, y) {
+			sheet = worksheet;
+			if (typeof worksheet.options.columns[x]?.type != "object" || worksheet.isReadOnly(x, y)) {
+				// カスタムエディタのセルではなければeditorは表示しない
+				editor.style.display = 'none';
+				return;
+			}
+			watchLeave(true);
+			editor.setAttribute('data-x', x);
+			editor.setAttribute('data-y', y);
+			editor.style.display = 'block';
+			updateEditorPosition();
+			focusEditor();
+			editor.innerHTML = '';
+			editor.style.background = options.activeCellBackColor;
+			editor.style.color = options.editFontColor;
+			editor.style.caretColor = 'transparent';
+			if (jexcel.current !== worksheet) return;
+			document.getSelection().collapse(editor);
+			setTimeout(focusEditor, 1);
+		}
+
+		// 選択中のセルにエディタを合わせる（undo、redoではonselectionが発生しないため）
+		function syncEditor(worksheet) {
+			const selected = worksheet.selectedCell;
+			if (!selected) return;
+			lastSelectedCell = selected;
+			const x = Math.min(selected[0], selected[2]);
+			const y = Math.min(selected[1], selected[3]);
+			const maxX = worksheet.cols.length - 1;
+			const maxY = worksheet.rows.length - 1;
+			if (x > maxX || y > maxY) {
+				// 選択していたセルがなくなった場合、有効なセルを再選択する
+				worksheet.updateSelectionFromCoords(Math.min(x, maxX), Math.min(y, maxY));
+			} else {
+				moveEditor(worksheet, x, y);
+			}
 		}
 
 		return function() {
 			let plugin = {};
 
 			plugin.init = function(worksheet) {
+				if (typeof jexcel === 'undefined') jexcel = jspreadsheet;
+
 				worksheet.content.addEventListener("scroll", (e) => {
+					if (worksheet !== sheet) return;
 					updateEditorPosition();
+					if (editor.style.display != 'none') {
+						focusEditor();
+					}
 				});
 				// 行・列のリサイズ時にエディタの位置を更新
 				worksheet.content.addEventListener("mousemove", onResizing);
@@ -322,15 +417,16 @@ var japaneseCustomEditor = (() => {
 				// resetSelectionメソッドにオプション(hideSelection)のロジックを追加
 				const defaultResetSelect = worksheet.resetSelection;
 				worksheet.resetSelection = function() {
-					defaultResetSelect();
+					if (keepSelection && worksheet === sheet) return 0;
+					const result = defaultResetSelect();
 					if (options.hideSelection) {
 						editor.style.display = 'none';
 					}
+					return result;
 				}
 			}
 
 			plugin.onevent = function(event, a, b, c, d) {
-				let x ,y;
 				switch (event) {
 					case 'onbeforeselection':
 						if (!editor.parentNode.parentNode.classList.contains('jtabs-selected')) {
@@ -339,29 +435,27 @@ var japaneseCustomEditor = (() => {
 						}
 						return true;
 					case 'onselection':
-						if (!options.hideSelection) {
-							lastSelectedCell = jexcel.current.selectedCell;
-						}
-						break;
-					case 'onfocus':
-						if (!options.hideSelection && lastSelectedCell) {
-							for (let c = lastSelectedCell[0]; c <= lastSelectedCell[2]; c++)
-								for (let r = lastSelectedCell[1]; r <= lastSelectedCell[3]; r++)
-								jexcel.current.highlighted.push(jexcel.current.records[r][c]);
-							lastSelectedCell = undefined;
-							let x1 = jexcel.current.selectedCell[0];
-							let y1 = jexcel.current.selectedCell[1];
-							let x2 = jexcel.current.selectedCell[2];
-							let y2 = jexcel.current.selectedCell[3];
-							jexcel.current.resetSelection();
-							jexcel.current.updateSelectionFromCoords(x1, y1, x2, y2);
-						}
+						// 以前に選択していたセルの後処理
+						saveEditor();
+						lastSelectedCell = a.selectedCell;
+						moveEditor(a, b, c);
 						break;
 					case 'onblur':
 						if (options.hideSelection) {
 							editor.style.display = 'none';
-						} else {
-							jexcel.current.updateSelectionFromCoords(lastSelectedCell[0], lastSelectedCell[1], lastSelectedCell[2], lastSelectedCell[3]);
+						} else if (lastSelectedCell) {
+							// 選択を元に戻す。利用者のイベントは発生させない
+							const ignoreEvents = a.parent.ignoreEvents;
+							a.parent.ignoreEvents = true;
+							a.updateSelectionFromCoords(...lastSelectedCell);
+							a.parent.ignoreEvents = ignoreEvents;
+						}
+						break;
+					case 'onafterchanges':
+						// 履歴に残した選択範囲は、矢印キーで移動すると一緒に変わってしまうので複製しておく
+						const history = a.history[a.historyIndex];
+						if (history && history.selection) {
+							history.selection = [...history.selection];
 						}
 						break;
 					case 'oncopy':
@@ -391,37 +485,11 @@ var japaneseCustomEditor = (() => {
 					case 'onresizecolumn':
 					case 'onresizerow':
 						updateEditorPosition();
+						focusEditor();
 						break;
 					case 'onundo':
-						x = parseInt(editor.getAttribute('data-x'));
-						y = parseInt(editor.getAttribute('data-y'));
-						if (jexcel.current.cols.length - 1 < x || jexcel.current.rows.length - 1 < y) {
-							// redoにより選択していたセルがなくなった場合、有効なセルを再選択する
-							if (jexcel.current.cols.length - 1 < x) {
-								x = jexcel.current.cols.length - 1;
-							}
-							if (jexcel.current.rows.length - 1 < y) {
-								y = jexcel.current.rows.length - 1;
-							}
-							jexcel.current.updateSelectionFromCoords(x, y, x, y);
-						} else {
-							x = parseInt(jexcel.current.selectedCell[0]);
-							y = parseInt(jexcel.current.selectedCell[1]);
-						}
-						editor.setAttribute('data-x', x);
-						editor.setAttribute('data-y', y);
-						updateEditorPosition();
-						break;
 					case 'onredo':
-						x = parseInt(jexcel.current.selectedCell[2]);
-						y = parseInt(jexcel.current.selectedCell[3]);
-						editor.setAttribute('data-x', x);
-						editor.setAttribute('data-y', y);
-						updateEditorPosition();
-						break;
-					case 'onload':
-						// カスタムエディタのセットアップ
-						setup();
+						syncEditor(a);
 						break;
 				}
 			}
