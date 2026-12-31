@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>手で確かめるページ</title>
+	<script src="/node_modules/jspreadsheet-ce/dist/index.js"></script>
+	<script src="/node_modules/jsuites/dist/jsuites.js"></script>
+	<script src="/japanese_customeditor.js"></script>
+	<link rel="stylesheet" href="/node_modules/jspreadsheet-ce/dist/jspreadsheet.css" type="text/css" />
+	<link rel="stylesheet" href="/node_modules/jsuites/dist/jsuites.css" type="text/css" />
+	<style>
+		body { font-family: sans-serif; line-height: 1.6; margin: 16px; max-width: 720px; }
+		h2 { font-size: 1.1em; margin-top: 2em; }
+		label { display: block; margin: 8px 0; padding-left: 1.8em; text-indent: -1.8em; }
+		#log { background: #f4f4f4; font-size: 12px; height: 220px; overflow: auto; padding: 8px; white-space: pre-wrap; }
+	</style>
+</head>
+<body>
+	<p>自動テストでは確かめられない、本物の日本語入力とスマートフォンのキーボードの動きを確かめるページです。</p>
+	<div id="spreadsheet"></div>
+
+	<h2>PCとスマートフォンの両方</h2>
+	<label><input type="checkbox"> 空のセルを選んでそのまま日本語を打つと、1文字目からかなになる</label>
+	<label><input type="checkbox"> 変換候補が、入力している文字の近くに出る</label>
+	<label><input type="checkbox"> 変換を確定するEnterではセルが移らず、次のEnterで保存されて下へ移る</label>
+	<label><input type="checkbox"> 変換の途中で別のセルを押しても、入力した文字が残る</label>
+	<label><input type="checkbox"> 文字を全部消しても、文字カーソルがセルの中央に見えている</label>
+
+	<h2>PCだけ</h2>
+	<label><input type="checkbox"> IMEパッドで選んだ文字が入る</label>
+	<label><input type="checkbox"> 絵文字パネル（Windowsキー + ピリオド）で選んだ文字が入る</label>
+
+	<h2>スマートフォンだけ</h2>
+	<label><input type="checkbox"> セルをタップするとキーボードが出る</label>
+	<label><input type="checkbox"> キーボードが出ても、入力中のセルが隠れない</label>
+	<label><input type="checkbox"> フリック入力と予測変換で入れた文字が、改行キーで保存される</label>
+	<label><input type="checkbox"> 空のセルを長押しして日本語を打っても、文字が縦に並ばない</label>
+	<label><input type="checkbox"> 編集していないセルでキーボードの削除キーを押すと、値が消える</label>
+	<label><input type="checkbox"> 入力中にキーボードを閉じても、入力した文字が残る</label>
+
+	<h2>届いたキーの記録</h2>
+	<p>うまく動かないときは、この部分の画面写真があると原因を調べやすくなります。</p>
+	<div id="log"></div>
+
+	<script>
+		jspreadsheet(document.getElementById('spreadsheet'), {
+			worksheets: [{
+				data: [['東京', '', ''], ['大阪', '', ''], ['', '', ''], ['', '', '']],
+				columns: [
+					{ title: 'A', type: japaneseCustomEditor.editor, width: 90 },
+					{ title: 'B', type: japaneseCustomEditor.editor, width: 90 },
+					{ title: 'C', type: japaneseCustomEditor.editor, width: 90 },
+				],
+			}],
+			plugins: { jcePlugin: japaneseCustomEditor.plugin() },
+		});
+
+		const log = document.getElementById('log');
+		['keydown', 'compositionstart', 'compositionupdate', 'compositionend', 'input'].forEach((type) => {
+			document.addEventListener(type, (e) => {
+				if (e.target.type === 'checkbox') return;
+				const detail = type === 'keydown' ? `${e.key} (${e.keyCode})` : `「${e.data ?? ''}」`;
+				log.append(`${type} ${detail}\n`);
+				log.scrollTop = log.scrollHeight;
+			}, true);
+		});
+	</script>
+</body>
+</html>

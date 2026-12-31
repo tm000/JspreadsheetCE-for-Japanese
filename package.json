@@ -1,0 +1,18 @@
+{
+  "name": "jspreadsheetce-for-japanese-tests",
+  "private": true,
+  "description": "japanese_customeditor.js の自動テスト（配布物ではなく、テストを動かすためだけの設定）",
+  "scripts": {
+    "test": "playwright test",
+    "test:pc": "playwright test --project=chrome --project=edge --project=firefox --project=webkit",
+    "test:phone": "playwright test --project=iphone --project=android",
+    "test:chrome": "playwright test --project=chrome",
+    "report": "playwright show-report",
+    "manual": "node tests/support/server.js 4174 --lan"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "jspreadsheet-ce": "5.0.0",
+    "jsuites": "5.13.5"
+  }
+}

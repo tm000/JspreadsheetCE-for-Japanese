@@ -1,0 +1,37 @@
+name: 自動テスト
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: PC, command: 'test:pc', report: report-pc }
+          - { name: スマートフォン, command: 'test:phone', report: report-phone }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install firefox webkit
+      - run: npm run ${{ matrix.command }}
+      # 失敗したときだけ、画面写真の付いた結果を残す
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ${{ matrix.report }}
+          path: playwright-report/
+          retention-days: 7
