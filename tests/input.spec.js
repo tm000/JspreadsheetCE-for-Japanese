@@ -200,6 +200,7 @@ test.describe('今ある値の編集 @pc', () => {
 test.describe('BackspaceとDelete', () => {
 	for (const key of ['Backspace', 'Delete']) {
 		test(`編集していないセルで${key}を押すと値が消え、続けて入力できる`, async ({ page }) => {
+			test.skip(key === 'Delete' && process.env.JCE_SAFARI === 'ios', 'iPhoneの画面のキーボードには、Deleteにあたるキーがない');
 			const sheet = await createSheet(page, { data: [['東京', '大阪'], ['', '']] });
 			await sheet.click('A1');
 			await page.keyboard.press(key);

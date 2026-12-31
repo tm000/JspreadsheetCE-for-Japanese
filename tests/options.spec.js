@@ -21,13 +21,15 @@ test('activeCellBackColor と editFontColor で色を変えられる', async ({ 
 
 for (const align of ['start', 'center', 'end']) {
 	test(`editorTextAlign と editorVerticalAlign: ${align}`, async ({ page }) => {
-		const sheet = await createSheet(page, { data, options: { editorTextAlign: align, editorVerticalAlign: align } });
+		const rows = [...data, ...Array(6).fill(['', ''])];
+		const sheet = await createSheet(page, { data: rows, options: { editorTextAlign: align, editorVerticalAlign: align } });
 		await sheet.startEdit('A1');
 		await expect(sheet.editor).toHaveCSS('text-align', align);
 		await expect(sheet.editor).toHaveCSS('align-content', align);
 
 		// 空のセルでは文字カーソルを置くための箱の位置で決まる
-		await sheet.click('B2');
+		// 離れたセルを押す。すぐ隣だと、iPhoneでは長押しのあとに出るメニューが邪魔をする
+		await sheet.click('B8');
 		await sheet.startEdit('B1');
 		const ratio = await sheet.editor.evaluate((editor) => {
 			const outer = editor.getBoundingClientRect();

@@ -53,7 +53,7 @@ test.fail('表の外をクリックしたあとに表をスクロールしても
 	await sheet.click('A1');
 	await pressOutside(page);
 	await sheet.root.locator('.jss_content').evaluate((el) => { el.scrollTop = 100; });
-	await page.waitForTimeout(200);
+	await page.waitForTimeout(500);
 	expect(pageErrors).toEqual([]);
 });
 
@@ -62,7 +62,7 @@ test.fail('元に戻した（Ctrl+Z）直後に、そのまま入力できる @p
 	await sheet.click('B2');
 	await page.keyboard.type('one');
 	await page.keyboard.press('Enter');
-	await page.keyboard.press('Control+z');
+	await page.keyboard.press('ControlOrMeta+z');
 	await sheet.expectSelected('B2');
 	await sheet.waitForFocus();
 	await page.keyboard.type('two');
@@ -77,7 +77,7 @@ test.fail('hideSelectionがfalseの表が2つあるとき、選んでいない�
 	await left.click('A3');
 	await right.click('B2');
 	await left.root.locator('.jss_content').evaluate((el) => { el.scrollTop = 60; });
-	await right.waitForFocus();
+	await page.waitForTimeout(500);
 	await page.keyboard.type('abc');
 	await page.keyboard.press('Enter');
 	expect(await right.value('B2')).toBe('abc');
@@ -89,8 +89,8 @@ test.fail('値を消したあと矢印キーで動いても、やり直しで正
 	await page.keyboard.press('Delete');
 	await page.keyboard.press('ArrowDown');
 	await sheet.expectSelected('A2');
-	await page.keyboard.press('Control+z');
-	await page.keyboard.press('Control+y');
+	await page.keyboard.press('ControlOrMeta+z');
+	await page.keyboard.press('ControlOrMeta+y');
 	expect(await sheet.selected()).toBe('A1');
 });
 

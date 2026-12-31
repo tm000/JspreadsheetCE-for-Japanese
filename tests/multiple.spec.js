@@ -1,10 +1,14 @@
 // 1つのスプレッドシートに複数のシート、1つのページに複数のスプレッドシート
-const { test, expect, createSpreadsheet, columns } = require('./support/helpers');
+const { test, expect, createSpreadsheet, columns, pressElement } = require('./support/helpers');
 
 const empty = () => ({ data: [['', ''], ['', ''], ['', '']], columns: columns(2) });
 
 test.describe('複数のワークシート（タブ）', () => {
-	const openTab = (page, index) => page.locator('#sheet1 .jtabs-headers > div:not(.jtabs-border)').nth(index).click();
+	const openTab = async (page, index) => {
+		const tab = page.locator('#sheet1 .jtabs-headers > div:not(.jtabs-border)').nth(index);
+		await pressElement(page, tab);
+		await expect(tab).toHaveClass(/jtabs-selected/);
+	};
 
 	test('タブを切り替えながら、それぞれのシートに入力できる', async ({ page }) => {
 		const [first, second] = await createSpreadsheet(page, { worksheets: [empty(), empty()], config: { tabs: true } });

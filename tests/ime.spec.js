@@ -41,7 +41,7 @@ test.describe('簡易版の日本語入力（全ブラウザ）', () => {
 });
 
 test.describe('変換処理を通す日本語入力（Chrome・Edge・Android）', () => {
-	test.skip(({ browserName }) => browserName !== 'chromium', '変換処理を外から動かせるのはChrome系のブラウザだけ');
+	test.skip(({ browserName }) => browserName !== 'chromium' || !!process.env.JCE_SAFARI, '変換処理を外から動かせるのはChrome系のブラウザだけ');
 
 	test('最初の1文字目から変換が始まり、ローマ字が残らない', async ({ page }) => {
 		const sheet = await createSheet(page);

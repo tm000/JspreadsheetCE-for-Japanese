@@ -49,31 +49,33 @@ test('列を固定（freezeColumns）していても重なる', async ({ page })
 test('ページ自体をスクロールしていても重なる', async ({ page }) => {
 	const sheet = await createSheet(page, { data: big });
 	await page.evaluate(() => window.scrollTo(0, 400));
-	await sheet.click('B25');
-	await sheet.expectEditorOn('B25');
+	await sheet.click('B20');
+	await sheet.expectEditorOn('B20');
 });
 
 test('列の幅と行の高さをマウスで変えると、エディタの大きさも変わる @pc', async ({ page }) => {
 	const sheet = await createSheet(page);
 	await sheet.click('A1');
 
-	const header = await sheet.root.locator('thead td[data-x="0"]').boundingBox();
-	await page.mouse.move(header.x + header.width - 2, header.y + header.height / 2);
-	await page.mouse.down();
-	await page.mouse.move(header.x + header.width + 57, header.y + header.height / 2, { steps: 5 });
-	await page.mouse.move(header.x + header.width + 58, header.y + header.height / 2);
-	await sheet.expectEditorOn('A1'); // ドラッグの途中でも付いてくる
-	await page.mouse.up();
-	expect((await sheet.cell('A1').boundingBox()).width).toBeGreaterThan(150);
-	await sheet.expectEditorOn('A1');
-
-	const row = await sheet.root.locator('tbody td.jss_row').first().boundingBox();
-	await page.mouse.move(row.x + row.width / 2, row.y + row.height - 2);
-	await page.mouse.down();
-	await page.mouse.move(row.x + row.width / 2, row.y + row.height + 28, { steps: 5 });
-	await page.mouse.up();
-	expect((await sheet.cell('A1').boundingBox()).height).toBeGreaterThan(45);
-	await sheet.expectEditorOn('A1');
+	// 見出しの右端と、行番号の下端をつかんで、dx・dy だけ動かす。
+	// Safariではまれにドラッグが途切れるので、狙った大きさになるまでやり直す
+	const drag = async (handle, dx, dy, enough) => {
+		await expect(async () => {
+			const box = await handle.boundingBox();
+			const x = dx ? box.x + box.width - 2 : box.x + box.width / 2;
+			const y = dy ? box.y + box.height - 2 : box.y + box.height / 2;
+			await page.mouse.move(x, y);
+			await page.mouse.down();
+			await page.mouse.move(x + dx, y + dy, { steps: 5 });
+			await page.mouse.move(x + dx + Math.sign(dx), y + dy + Math.sign(dy));
+			await sheet.expectEditorOn('A1'); // ドラッグの途中でも付いてくる
+			await page.mouse.up();
+			expect(enough(await sheet.cell('A1').boundingBox())).toBe(true);
+		}).toPass({ timeout: 20_000 });
+		await sheet.expectEditorOn('A1');
+	};
+	await drag(sheet.root.locator('thead td[data-x="0"]'), 60, 0, (cell) => cell.width > 150);
+	await drag(sheet.root.locator('tbody td.jss_row').first(), 0, 30, (cell) => cell.height > 45);
 });
 
 test('プログラムから列の幅と行の高さを変えても重なる', async ({ page }) => {

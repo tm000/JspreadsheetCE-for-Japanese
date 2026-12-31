@@ -7,6 +7,7 @@ const phone = { grepInvert: /@pc/ };
 
 module.exports = defineConfig({
 	testDir: './tests',
+	testIgnore: /(mac|android)-ime\.spec\.js/,
 	timeout: 30_000,
 	expect: { timeout: 5_000 },
 	// クリップボードとフォーカスは同じPCの中で取り合いになるため、1件ずつ順番に動かす
@@ -24,13 +25,12 @@ module.exports = defineConfig({
 		reuseExistingServer: false,
 	},
 	projects: [
-		// PC: 入っているGoogle ChromeとMicrosoft Edgeをそのまま使い、FirefoxとSafari系はPlaywright付属のものを使う
+		// 入っているGoogle ChromeとMicrosoft Edgeをそのまま使い、FirefoxはPlaywright付属のものを使う
 		{ name: 'chrome', ...pc, use: { ...devices['Desktop Chrome'], channel: 'chrome' } },
 		{ name: 'edge', ...pc, use: { ...devices['Desktop Edge'], channel: 'msedge' } },
 		{ name: 'firefox', ...pc, use: { ...devices['Desktop Firefox'] } },
-		{ name: 'webkit', ...pc, use: { ...devices['Desktop Safari'] } },
-		// スマートフォン: 画面の大きさとタッチ操作をPCの中で再現する（実機ではない）
-		{ name: 'iphone', ...phone, use: { ...devices['iPhone 15'] } },
-		{ name: 'android', ...phone, use: { ...devices['Pixel 7'], channel: 'chrome' } },
+		// 中身はPCのChrome。画面の大きさとタッチ操作だけをPixel 7に合わせたもので、Androidではない
+		{ name: 'chrome-phone', ...phone, use: { ...devices['Pixel 7'], channel: 'chrome' } },
+		// Safariは playwright.safari.config.js、Androidは playwright.android.config.js で動かす
 	],
 });

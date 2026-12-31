@@ -1,19 +1,9 @@
 // リポジトリに入っているページがそのまま動くか
-const { test, expect } = require('./support/helpers');
+const { test, expect, pressElement } = require('./support/helpers');
 
 test('sample.html が開き、入力できる @pc', async ({ page }) => {
-	// sample.html はCDNを読みにいくので、同じファイルを手元のnode_modulesから返す
-	const local = {
-		'https://bossanova.uk/jspreadsheet/v5/jspreadsheet.js': 'node_modules/jspreadsheet-ce/dist/index.js',
-		'https://bossanova.uk/jspreadsheet/v5/jspreadsheet.css': 'node_modules/jspreadsheet-ce/dist/jspreadsheet.css',
-		'https://jsuites.net/v5/jsuites.js': 'node_modules/jsuites/dist/jsuites.js',
-		'https://jsuites.net/v5/jsuites.css': 'node_modules/jsuites/dist/jsuites.css',
-	};
-	await page.route(/^https:/, (route) => {
-		const path = local[route.request().url()];
-		return path ? route.fulfill({ path }) : route.fulfill({ contentType: 'text/css', body: '' });
-	});
-	await page.goto('/sample.html');
+	// CDNを読む部分だけを手元のnode_modulesに置き換えたもの（support/server.js）
+	await page.goto('/sample.local.html');
 
 	const value = (name) => page.evaluate((n) => jspreadsheet.spreadsheet[0].worksheets[0].getValue(n), name);
 	const type = async (x, y, text) => {
@@ -32,7 +22,7 @@ test('sample.html が開き、入力できる @pc', async ({ page }) => {
 test('手で確かめるためのページ（manual.html）が開き、入力できる', async ({ page }) => {
 	await page.goto('/tests/manual.html');
 	const cell = page.locator('tbody td[data-x="1"][data-y="1"]');
-	await cell.click();
+	await pressElement(page, cell);
 	await expect(page.locator('#editor')).toBeFocused();
 	await page.keyboard.type('abc');
 	await page.keyboard.press('Enter');

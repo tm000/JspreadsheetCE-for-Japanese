@@ -1,15 +1,15 @@
 // コピー・切り取り・貼り付け。本物のクリップボードを使う
 const { test, expect, createSheet } = require('./support/helpers');
 
-const copy = (page) => page.keyboard.press('Control+c');
-const paste = (page) => page.keyboard.press('Control+v');
-const cut = (page) => page.keyboard.press('Control+x');
+const copy = (page) => page.keyboard.press('ControlOrMeta+c');
+const paste = (page) => page.keyboard.press('ControlOrMeta+v');
+const cut = (page) => page.keyboard.press('ControlOrMeta+x');
 
 /** 表の外の欄に入れた文字をクリップボードに入れる（Excelなど別のアプリからのコピーの代わり） */
 async function copyFromOutside(page, text) {
 	await page.locator('#outside').click();
 	await page.locator('#outside').fill(text);
-	await page.locator('#outside').press('Control+a');
+	await page.locator('#outside').press('ControlOrMeta+a');
 	await copy(page);
 }
 

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<title>Macの日本語入力で確かめるページ</title>
+	<script src="/node_modules/jspreadsheet-ce/dist/index.js"></script>
+	<script src="/node_modules/jsuites/dist/jsuites.js"></script>
+	<script src="/japanese_customeditor.js"></script>
+	<link rel="stylesheet" href="/node_modules/jspreadsheet-ce/dist/jspreadsheet.css" type="text/css" />
+	<link rel="stylesheet" href="/node_modules/jsuites/dist/jsuites.css" type="text/css" />
+</head>
+<body>
+	<div id="sheet1"></div>
+	<script>
+		const id = new URLSearchParams(location.search).get('id');
+		const errors = [];
+		window.addEventListener('error', (e) => errors.push(e.message));
+
+		const [sheet] = jspreadsheet(document.getElementById('sheet1'), {
+			worksheets: [{
+				data: [['東京', '', ''], ['', '', ''], ['', '', '']],
+				columns: [1, 2, 3].map(() => ({ type: japaneseCustomEditor.editor, width: 100 })),
+			}],
+			plugins: { jcePlugin: japaneseCustomEditor.plugin() },
+		});
+
+		// 今の状態をテストに知らせ、テストからの指示（どのセルを選ぶか）を受け取る
+		setInterval(async () => {
+			const response = await fetch('http://localhost:4176/', {
+				method: 'POST',
+				body: JSON.stringify({
+					id,
+					errors,
+					data: sheet.options.data,
+					selected: (sheet.selectedCell || []).slice(0, 2).map(Number),
+					editing: !!sheet.edition,
+					editor: document.getElementById('editor').innerText,
+					focused: document.hasFocus() && document.activeElement.id === 'editor',
+				}),
+			});
+			const { select } = await response.json();
+			if (select) sheet.updateSelectionFromCoords(select[0], select[1], select[0], select[1]);
+		}, 100);
+	</script>
+</body>
+</html>

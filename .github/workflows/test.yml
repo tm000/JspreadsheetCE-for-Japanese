@@ -9,29 +9,75 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: ${{ matrix.name }}
+  windows:
+    name: Windows（Chrome・Edge・Firefox）
     runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: PC, command: 'test:pc', report: report-pc }
-          - { name: スマートフォン, command: 'test:phone', report: report-phone }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+        with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npx playwright install firefox webkit
-      - run: npm run ${{ matrix.command }}
-      # 失敗したときだけ、画面写真の付いた結果を残す
+      - run: npx playwright install firefox
+      - run: npm test
+      # 失敗したときだけ、画面写真の付いた結果を残す（以下同じ）
       - uses: actions/upload-artifact@v4
         if: failure()
-        with:
-          name: ${{ matrix.report }}
-          path: playwright-report/
-          retention-days: 7
+        with: { name: report-windows, path: playwright-report/, retention-days: 7 }
+
+  # Macは空きを待つことがあるので、Macで動くものは1つにまとめる
+  safari:
+    name: Mac（Safari・iPhoneシミュレータ）
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: sudo safaridriver --enable
+      - name: MacのSafari
+        run: npm run test:safari
+      - name: MacのSafariに、Mac標準の日本語入力で打つ
+        if: ${{ !cancelled() }}
+        run: npm run test:safari-ime
+      - name: iPhoneシミュレータを起動する
+        if: ${{ !cancelled() }}
+        run: bash tests/support/iphone-setup.sh
+      - name: iPhoneシミュレータのSafari
+        if: ${{ !cancelled() }}
+        run: npm run test:iphone
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: report-mac, path: 'playwright-report*/', retention-days: 7 }
+
+  android:
+    name: AndroidエミュレータのChrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      IMAGE: system-images;android-37.2;google_apis;x86_64
+      ANDROID_AVD_HOME: /home/runner/avd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: エミュレータを速く動かせるようにする
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          for dir in cmdline-tools/latest/bin platform-tools emulator; do echo "$ANDROID_HOME/$dir" >> "$GITHUB_PATH"; done
+      - name: エミュレータを用意して起動する
+        run: |
+          sdkmanager --install emulator "$IMAGE" < /dev/null > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test -k "$IMAGE" -d pixel_7
+          sed -i 's/^hw.keyboard=.*/hw.keyboard=no/; s/^disk.dataPartition.size=.*/disk.dataPartition.size=4G/' "$ANDROID_AVD_HOME/test.avd/config.ini"
+          emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 300 bash tests/support/android-setup.sh || { cat emulator.log; exit 1; }
+      - run: npm run test:android
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: report-android, path: playwright-report/, retention-days: 7 }

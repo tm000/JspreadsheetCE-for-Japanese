@@ -4,9 +4,13 @@
   "description": "japanese_customeditor.js の自動テスト（配布物ではなく、テストを動かすためだけの設定）",
   "scripts": {
     "test": "playwright test",
-    "test:pc": "playwright test --project=chrome --project=edge --project=firefox --project=webkit",
-    "test:phone": "playwright test --project=iphone --project=android",
+    "test:pc": "playwright test --project=chrome --project=edge --project=firefox",
+    "test:phone": "playwright test --project=chrome-phone",
     "test:chrome": "playwright test --project=chrome",
+    "test:safari": "JCE_SAFARI=mac playwright test -c playwright.safari.config.js",
+    "test:safari-ime": "JCE_SAFARI=ime playwright test -c playwright.safari.config.js",
+    "test:iphone": "JCE_SAFARI=ios playwright test -c playwright.safari.config.js",
+    "test:android": "playwright test -c playwright.android.config.js",
     "report": "playwright show-report",
     "manual": "node tests/support/server.js 4174 --lan"
   },

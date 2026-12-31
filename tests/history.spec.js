@@ -1,8 +1,8 @@
 // 元に戻す（Ctrl+Z）とやり直し（Ctrl+Y）
 const { test, expect, createSheet } = require('./support/helpers');
 
-const undo = (page) => page.keyboard.press('Control+z');
-const redo = (page) => page.keyboard.press('Control+y');
+const undo = (page) => page.keyboard.press('ControlOrMeta+z');
+const redo = (page) => page.keyboard.press('ControlOrMeta+y');
 
 test('入力を元に戻し、やり直せる @pc', async ({ page }) => {
 	const sheet = await createSheet(page, { data: [['元', ''], ['', '']] });

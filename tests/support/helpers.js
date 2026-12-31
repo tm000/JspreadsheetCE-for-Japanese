@@ -1,42 +1,54 @@
-const { test: base, expect } = require('@playwright/test');
+const { test: base, expect: baseExpect } = require('@playwright/test');
+
+// playwright.safari.config.js で動かすときだけ、ブラウザを本物のSafariに差し替える
+const safari = process.env.JCE_SAFARI && require('./safari');
+const expect = safari ? safari.expect : baseExpect;
+// playwright.android.config.js で動かすときだけ、Androidの中のChromeに差し替える
+const android = process.env.JCE_ANDROID && require('./android');
+const device = safari || android;
 
 // ページの中でJavaScriptのエラーが起きたら、そのテストを失敗にする
-const test = base.extend({
+const test = (device ? base.extend(device.fixtures) : base).extend({
 	pageErrors: [async ({ page }, use) => {
 		const errors = [];
 		page.on('pageerror', (e) => errors.push(e.message));
 		await use(errors);
+		if (safari) await page.reportErrors();
 		expect(errors, 'ページ内でJavaScriptのエラーが起きていないこと').toEqual([]);
 	}, { auto: true }],
 });
 
 const isPhone = () => !!test.info().project.use.hasTouch;
 
-/** 画面の1点を押す。PCではクリック、スマートフォンではタップ */
-const press = (page, x, y) => (isPhone() ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+/** 指で押して、ms ミリ秒後に離す */
+async function touch(page, x, y, ms) {
+	if (safari) {
+		await page.touch(x, y, ms);
+		return;
+	}
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+	await page.waitForTimeout(ms);
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	await cdp.detach();
+}
 
-/** 表の外を押す */
-async function pressOutside(page) {
-	const box = await page.locator('#outside').boundingBox();
+/** 画面の1点を押す。PCではクリック、スマートフォンではタップ */
+const press = (page, x, y) => (isPhone() ? touch(page, x, y, safari ? 0 : 50) : page.mouse.click(x, y));
+
+/** 要素の中央を押す */
+async function pressElement(page, locator) {
+	const box = await locator.boundingBox();
 	await press(page, box.x + box.width / 2, box.y + box.height / 2);
 }
 
+/** 表の外を押す */
+const pressOutside = (page) => pressElement(page, page.locator('#outside'));
+
 /** 指で0.7秒押し続ける */
 async function longPress(page, locator) {
-	if (page.context().browser().browserType().name() === 'chromium') {
-		// Androidの設定では、ブラウザに本物のタッチ操作として伝える
-		const box = await locator.boundingBox();
-		const cdp = await page.context().newCDPSession(page);
-		const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-		await page.waitForTimeout(700);
-		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-	} else {
-		// iPhoneの設定では長押しを外から起こせないので、ページにイベントだけを送る
-		await locator.dispatchEvent('touchstart');
-		await page.waitForTimeout(700);
-		await locator.dispatchEvent('touchend');
-	}
+	const box = await locator.boundingBox();
+	await touch(page, box.x + box.width / 2, box.y + box.height / 2, 700);
 }
 
 /** 'B3' → { x: 1, y: 2 } */
@@ -192,4 +204,4 @@ async function createSheet(page, { data, columns: cols, worksheet = {}, ...rest 
 	return sheet;
 }
 
-module.exports = { test, expect, createSheet, createSpreadsheet, columns, pressOutside, longPress };
+module.exports = { test, expect, createSheet, createSpreadsheet, columns, pressElement, pressOutside, longPress };

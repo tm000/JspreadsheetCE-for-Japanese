@@ -14,8 +14,20 @@ const types = {
 	'.css': 'text/css; charset=utf-8',
 };
 
+// sample.html のCDNを、手元のnode_modulesの同じファイルに置き換える
+const toLocal = (html) => html
+	.replaceAll('https://bossanova.uk/jspreadsheet/v5/jspreadsheet.js', '/node_modules/jspreadsheet-ce/dist/index.js')
+	.replaceAll('https://bossanova.uk/jspreadsheet/v5/jspreadsheet.css', '/node_modules/jspreadsheet-ce/dist/jspreadsheet.css')
+	.replaceAll('https://jsuites.net/v5/', '/node_modules/jsuites/dist/')
+	.replace(/<link [^>]*fonts\.googleapis\.com[^>]*>/, '');
+
 http.createServer((req, res) => {
 	const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+	if (pathname === '/sample.local.html') {
+		res.writeHead(200, { 'Content-Type': types['.html'] });
+		res.end(toLocal(fs.readFileSync(path.join(root, 'sample.html'), 'utf8')));
+		return;
+	}
 	const file = path.join(root, pathname);
 	// .git など、名前が「.」で始まるものは見せない
 	if (!file.startsWith(root + path.sep) || path.relative(root, file).split(path.sep).some((p) => p.startsWith('.'))) {

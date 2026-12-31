@@ -41,6 +41,7 @@ test.describe('タッチ操作 @phone', () => {
 	});
 
 	test('長押しで開いた空のセルに日本語を入力し、別のセルをタップすると保存される', async ({ page }) => {
+		test.skip(process.env.JCE_SAFARI === 'ios', 'iPhoneシミュレータでは、長押しのあとに文字の入る場所が決まらず、自動では入力できない');
 		const sheet = await createSheet(page, { data });
 		await longPress(page, sheet.cell('B1'));
 		expect(await sheet.isEditing()).toBe(true);
@@ -51,10 +52,15 @@ test.describe('タッチ操作 @phone', () => {
 	});
 
 	test('画面を横向きにしてもエディタが重なる', async ({ page }) => {
+		test.skip(process.env.JCE_SAFARI === 'ios', 'iPhoneシミュレータのSafariは、テストから回転できない');
 		const sheet = await createSheet(page, { data });
 		await sheet.click('B2');
-		const { width, height } = page.viewportSize();
-		await page.setViewportSize({ width: height, height: width });
+		if (page.rotate) {
+			await page.rotate();
+		} else {
+			const { width, height } = page.viewportSize();
+			await page.setViewportSize({ width: height, height: width });
+		}
 		await sheet.expectEditorOn('B2');
 	});
 });
