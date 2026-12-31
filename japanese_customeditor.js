@@ -375,17 +375,20 @@ var japaneseCustomEditor = (() => {
 
 		// 選択中のセルにエディタを合わせる（undo、redoではonselectionが発生しないため）
 		function syncEditor(worksheet) {
+			// 表の外のボタンなどからundo、redoしたときは、エディタを表示したままの場合だけ合わせる
+			if (jexcel.current !== worksheet && (options.hideSelection || !worksheet.selectedCell)) return;
+			// 選択していた行や列がundo、redoでなくなると選択も消えるので、エディタのあった場所を使う
 			const selected = worksheet.selectedCell;
-			if (!selected) return;
-			lastSelectedCell = selected;
-			const x = Math.min(selected[0], selected[2]);
-			const y = Math.min(selected[1], selected[3]);
+			const x = selected ? Math.min(selected[0], selected[2]) : parseInt(editor.getAttribute('data-x'));
+			const y = selected ? Math.min(selected[1], selected[3]) : parseInt(editor.getAttribute('data-y'));
 			const maxX = worksheet.cols.length - 1;
 			const maxY = worksheet.rows.length - 1;
-			if (x > maxX || y > maxY) {
-				// 選択していたセルがなくなった場合、有効なセルを再選択する
+			if (isNaN(x) || isNaN(y) || maxX < 0 || maxY < 0) return;
+			if (!selected || x > maxX || y > maxY) {
+				// 有効なセルを再選択する
 				worksheet.updateSelectionFromCoords(Math.min(x, maxX), Math.min(y, maxY));
 			} else {
+				lastSelectedCell = selected;
 				moveEditor(worksheet, x, y);
 			}
 		}

@@ -198,3 +198,19 @@ test('どのセルも押していないうちに、プログラムからセル�
 	await page.keyboard.press('Enter');
 	await sheet.expectValue('A1', 'abc');
 });
+
+for (const hideSelection of [true, false]) {
+	test(`表の外を押してから元に戻してもエラーにならない: hideSelectionが${hideSelection}`, async ({ page }) => {
+		const sheet = await createSheet(page, { options: { hideSelection } });
+		await sheet.click('A1');
+		await page.keyboard.type('abc');
+		await page.keyboard.press('Enter');
+		await sheet.expectValue('A1', 'abc');
+		await pressOutside(page);
+		await sheet.call('undo');
+		await sheet.expectValue('A1', '');
+		if (!hideSelection) await sheet.expectEditorOn('A1');
+		await sheet.call('redo');
+		await sheet.expectValue('A1', 'abc');
+	});
+}

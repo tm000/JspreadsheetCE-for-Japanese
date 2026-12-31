@@ -20,6 +20,10 @@ jobs:
       - run: npm ci
       - run: npx playwright install firefox
       - run: npm test
+      - run: npm install --no-save jspreadsheet-ce@5.0.4
+        if: always()
+      - run: npx playwright test --project=chrome --project=chrome-phone
+        if: always()
       # 失敗したときだけ、画面写真の付いた結果を残す（以下同じ）
       - uses: actions/upload-artifact@v4
         if: failure()
