@@ -27,7 +27,17 @@
 	<label><input type="checkbox"> 変換の途中で別のセルを押しても、入力した文字が残る</label>
 	<label><input type="checkbox"> 文字を全部消しても、文字カーソルがセルの中央に見えている</label>
 
+	<h2>スクロールと拡大（両方）</h2>
+	<label><input type="checkbox"> 表をホイールや指でスクロールしても、灰色の入力欄が選んだセルに重なっている</label>
+	<label><input type="checkbox"> 画面を拡大しても、入力欄が選んだセルに重なっている</label>
+
+	<h2>前にあった不具合（両方）</h2>
+	<label><input type="checkbox"> 入力の途中で表の外を押しても、入力した文字が残る</label>
+	<label><input type="checkbox"> A3（2行の値）をダブルクリックか長押しで開き、Enterか改行キーを押しても、2行とも残る</label>
+
 	<h2>PCだけ</h2>
+	<label><input type="checkbox"> PageDownとPageUpで、見えている高さの分だけセルが移る</label>
+	<label><input type="checkbox"> Ctrl+Zで元に戻した直後に、そのまま日本語を入力できる</label>
 	<label><input type="checkbox"> IMEパッドで選んだ文字が入る</label>
 	<label><input type="checkbox"> 絵文字パネル（Windowsキー + ピリオド）で選んだ文字が入る</label>
 
@@ -46,7 +56,10 @@
 	<script>
 		jspreadsheet(document.getElementById('spreadsheet'), {
 			worksheets: [{
-				data: [['東京', '', ''], ['大阪', '', ''], ['', '', ''], ['', '', '']],
+				data: [['東京', '', ''], ['大阪', '', ''], ['1行目\n2行目', '', ''], ...Array.from({ length: 27 }, () => ['', '', ''])],
+				tableOverflow: true,
+				tableHeight: '240px',
+				tableWidth: '340px',
 				columns: [
 					{ title: 'A', type: japaneseCustomEditor.editor, width: 90 },
 					{ title: 'B', type: japaneseCustomEditor.editor, width: 90 },

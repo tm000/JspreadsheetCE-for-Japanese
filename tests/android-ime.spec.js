@@ -1,7 +1,7 @@
 // Androidエミュレータの画面に出る本物のキーボード（Gboard）をたたいて、日本語を入力する。
 // キーの位置は、画面が1080×2400のエミュレータ（pixel_7）に合わせてある。
 const { execFileSync } = require('child_process');
-const { test, expect, createSheet } = require('./support/helpers');
+const { test, expect, createSheet, pressOutside } = require('./support/helpers');
 const { adb } = require('./support/android');
 
 const COLUMNS = [108, 327, 540, 756, 969];
@@ -135,6 +135,15 @@ test('画面のキーボードで入力の途中に別のセルを押しても�
 	await open(sheet, 'B4'); // キーボードが出直すのを待つ
 	await key('た');
 	await expect(sheet.editor).toHaveText('た');
+});
+
+test('画面のキーボードで入力の途中に表の外を押しても、入力した文字が残る @phone', async ({ page }) => {
+	const sheet = await createSheet(page);
+	await open(sheet, 'B2');
+	await key('か');
+	await key('さ');
+	await pressOutside(page);
+	await sheet.expectValue('B2', 'かさ');
 });
 
 test('画面のキーボードの後退キーで、1文字ずつ消せる @phone', async ({ page }) => {

@@ -204,4 +204,4 @@ async function createSheet(page, { data, columns: cols, worksheet = {}, ...rest 
 	return sheet;
 }
 
-module.exports = { test, expect, createSheet, createSpreadsheet, columns, pressElement, pressOutside, longPress };
+module.exports = { test, expect, createSheet, createSpreadsheet, columns, pressElement, pressOutside, longPress, isPhone };
