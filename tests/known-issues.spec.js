@@ -5,6 +5,12 @@ const { typeWithPseudoIme } = require('./support/ime');
 
 const rows = (n) => Array.from({ length: n }, (_, i) => [`${i + 1}`, '']);
 
+/** 表を縦にスクロールし、スクロールの合図がページに届くまで待つ */
+const scrollTo = (sheet, top) => sheet.root.locator('.jss_content').evaluate((el, value) => new Promise((resolve) => {
+	el.addEventListener('scroll', () => resolve(), { once: true });
+	el.scrollTop = value;
+}), top);
+
 test.fail('PageDownで1画面分下へ移る @pc', async ({ page }) => {
 	const sheet = await createSheet(page, { data: rows(40), worksheet: { tableOverflow: true, tableHeight: '300px', tableWidth: '300px' } });
 	await sheet.click('A1');
@@ -52,7 +58,8 @@ test.fail('表の外をクリックしたあとに表をスクロールしても
 	const sheet = await createSheet(page, { data: rows(40), worksheet: { tableOverflow: true, tableHeight: '300px', tableWidth: '300px' } });
 	await sheet.click('A1');
 	await pressOutside(page);
-	await sheet.root.locator('.jss_content').evaluate((el) => { el.scrollTop = 100; });
+	await expect(sheet.cell('A1')).not.toHaveClass(/highlight/); // 選択が消えるまで待つ
+	await scrollTo(sheet, 100);
 	await page.waitForTimeout(500);
 	expect(pageErrors).toEqual([]);
 });
@@ -76,7 +83,7 @@ test.fail('hideSelectionがfalseの表が2つあるとき、選んでいない�
 	const [right] = await createSpreadsheet(page, { id: 'sheet2', worksheets: [long()], options: { hideSelection: false } });
 	await left.click('A3');
 	await right.click('B2');
-	await left.root.locator('.jss_content').evaluate((el) => { el.scrollTop = 60; });
+	await scrollTo(left, 60);
 	await page.waitForTimeout(500);
 	await page.keyboard.type('abc');
 	await page.keyboard.press('Enter');

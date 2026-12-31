@@ -1,5 +1,6 @@
 // Androidエミュレータの画面に出る本物のキーボード（Gboard）をたたいて、日本語を入力する。
 // キーの位置は、画面が1080×2400のエミュレータ（pixel_7）に合わせてある。
+const { execFileSync } = require('child_process');
 const { test, expect, createSheet } = require('./support/helpers');
 const { adb } = require('./support/android');
 
@@ -47,23 +48,36 @@ async function choose(sheet, word) {
 
 /** セルを押してキーボードを出す */
 async function open(sheet, cell) {
+	const shown = () => adb('shell', 'dumpsys', 'input_method').includes('mInputShown=true');
 	await expect(async () => {
 		await sheet.click(cell);
-		await wait(2000);
-		expect(adb('shell', 'dumpsys', 'input_method')).toContain('mInputShown=true');
-	}).toPass({ timeout: 40_000 });
+		await expect.poll(shown, { message: '画面のキーボードが出ている', timeout: 15_000 }).toBe(true);
+	}).toPass({ timeout: 60_000 });
+	await wait(2000);
+}
+
+/** 初めて使うときの案内を閉じて、キーボードが動き出すまで待つ */
+test.beforeEach(async ({ page }) => {
 	if (ready) return;
-	// 初めて使うときは案内が出るので、かなのキーが見えるまで進める
+	const sheet = await createSheet(page);
+	await open(sheet, 'A1');
+	// 案内の後ろにもキーがあるので、案内のボタンが消えたことも確かめる
 	await expect(async () => {
-		const next = find('次へ') || find('完了');
-		if (next) {
-			await tap(...next);
+		const button = find('次へ') || find('完了');
+		if (button) {
+			await tap(...button);
 			await wait(2000);
 		}
+		expect(button).toBeFalsy();
 		expect(find('か')).toBeTruthy();
-	}).toPass({ timeout: 60_000 });
+	}).toPass({ timeout: 90_000 });
+	await expect(async () => {
+		await key('か');
+		await expect(sheet.editor).toContainText('か', { timeout: 2000 });
+	}).toPass({ timeout: 30_000 });
 	ready = true;
-}
+	await page.goto('about:blank');
+});
 
 test('画面のキーボードで1文字目からかなが入り、確定して保存できる @phone', async ({ page }) => {
 	const sheet = await createSheet(page);
@@ -79,6 +93,19 @@ test('画面のキーボードで1文字目からかなが入り、確定して�
 	expect(await sheet.isEditing()).toBe(true);
 	await key('確定'); // 保存する
 	await sheet.expectValue('B2', 'かんじ');
+	await sheet.expectSelected('B3');
+});
+
+test('画面のキーボードで確定したあと、続けて入力できる @phone', async ({ page }) => {
+	const sheet = await createSheet(page);
+	await open(sheet, 'B2');
+	for (const name of ['か', 'さ', 'た']) {
+		await key(name);
+		await key('確定');
+	}
+	await expect(sheet.editor).toHaveText('かさた');
+	await key('確定');
+	await sheet.expectValue('B2', 'かさた');
 	await sheet.expectSelected('B3');
 });
 
@@ -120,4 +147,10 @@ test('画面のキーボードの後退キーで、1文字ずつ消せる @phone
 	await key('確定');
 	await key('確定');
 	await sheet.expectValue('B2', 'か');
+});
+
+test.afterEach(async ({}, testInfo) => {
+	if (testInfo.status === testInfo.expectedStatus) return;
+	const body = execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 5e7, timeout: 30_000 });
+	await testInfo.attach('エミュレータの画面', { body, contentType: 'image/png' });
 });

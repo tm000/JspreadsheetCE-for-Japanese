@@ -4,7 +4,9 @@ const { chromium } = require('@playwright/test');
 
 const PORT = 4173;
 const DEBUG_PORT = 9333;
-const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' }).trim();
+const adb = (...args) => execFileSync('adb', args, {
+	encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 30_000, killSignal: 'SIGKILL',
+}).trim();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function openChrome() {

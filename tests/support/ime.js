@@ -33,6 +33,8 @@ class ChromiumIme {
 		await this.key('rawKeyDown');
 		await this.cdp.send('Input.insertText', { text });
 		await this.key('keyUp');
+		// Androidでは、画面のキーボードも確定に反応する。それが終わる前に次を打つと文字が重なる
+		if (process.env.JCE_ANDROID) await new Promise((resolve) => setTimeout(resolve, 1000));
 	}
 
 	/** 未確定文字を全部取り消す */
